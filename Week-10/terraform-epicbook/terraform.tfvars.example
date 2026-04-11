@@ -1,0 +1,9 @@
+ec2_instance_type        = "t3.micro"
+aws_region              = "ap-south-1"
+db_name                 = "bookstore"
+db_username             = "epicbookadmin"
+db_password             = "ChangeMe123!"
+generated_key_name      = "epicbook-ec2-key"
+private_key_filename    = "epicbook-ec2-key.pem"
+ssh_allowed_cidr_blocks = ["0.0.0.0/0"]
+http_allowed_cidr_blocks = ["0.0.0.0/0"]

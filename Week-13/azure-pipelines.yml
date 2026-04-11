@@ -1,0 +1,13 @@
+trigger: none
+pr: none
+
+pool:
+  name: SelfHostedPool
+
+steps:
+  - script: |
+      echo "Running on self-hosted agent"
+      uname -a
+      whoami
+      df -h
+    displayName: "Verify self-hosted agent"

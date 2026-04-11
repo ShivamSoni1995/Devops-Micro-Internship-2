@@ -1,0 +1,5 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+react-app-generated-key.pem
