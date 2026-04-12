@@ -57,6 +57,15 @@
         state: present
       notify: Restart SSH
 
+    - name: Override GCP cloud-image drop-in that disables password auth
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config.d/60-cloudimg-settings.conf
+        regexp: '^PasswordAuthentication'
+        line: 'PasswordAuthentication yes'
+        state: present
+        create: false
+      notify: Restart SSH
+
     - name: Enable KbdInteractiveAuthentication in sshd_config
       ansible.builtin.lineinfile:
         path: /etc/ssh/sshd_config
