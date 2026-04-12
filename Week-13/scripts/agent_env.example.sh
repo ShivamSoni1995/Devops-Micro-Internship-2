@@ -1,6 +1,6 @@
 # Copy values into your shell before running install_agent.sh on the VM.
 export AZDO_URL="https://dev.azure.com/your-organization"
-export AZDO_POOL="SelfHostedPool"
+export AZDO_POOL="SelfHosted"
 
 # Prompt securely for the PAT so it is not echoed.
 read -s AZDO_PAT

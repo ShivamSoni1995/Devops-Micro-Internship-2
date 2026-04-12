@@ -1,0 +1,83 @@
+---
+# =============================================================================
+# site.yml — Install Nginx and enable password-based SSH on the Week-13 VM
+# =============================================================================
+# Play 1 — Install and configure Nginx
+# Play 2 — Enable password SSH authentication
+# Play 3 — Verify Nginx is reachable over HTTP
+# =============================================================================
+
+- name: Play 1 – Install and configure Nginx
+  hosts: web
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+
+    - name: Ensure /var/www/html exists with correct permissions
+      ansible.builtin.file:
+        path: /var/www/html
+        state: directory
+        owner: deployer
+        group: www-data
+        mode: "0775"
+
+    - name: Ensure Nginx is started and enabled
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+- name: Play 2 – Enable password-based SSH authentication
+  hosts: web
+  become: true
+  gather_facts: false
+
+  handlers:
+    - name: Restart SSH
+      ansible.builtin.service:
+        name: ssh
+        state: restarted
+
+  tasks:
+    - name: Enable PasswordAuthentication in sshd_config
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PasswordAuthentication'
+        line: 'PasswordAuthentication yes'
+        state: present
+      notify: Restart SSH
+
+    - name: Enable KbdInteractiveAuthentication in sshd_config
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?KbdInteractiveAuthentication'
+        line: 'KbdInteractiveAuthentication yes'
+        state: present
+      notify: Restart SSH
+
+- name: Play 3 – Verify Nginx is serving HTTP
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Check HTTP 200 from web host
+      ansible.builtin.uri:
+        url: "http://34.47.164.123"
+        method: GET
+        status_code: 200
+      register: http_result
+
+    - name: Report HTTP status
+      ansible.builtin.debug:
+        msg: "HTTP status from 34.47.164.123: {{ http_result.status }}"

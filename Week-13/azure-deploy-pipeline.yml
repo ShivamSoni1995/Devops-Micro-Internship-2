@@ -1,0 +1,50 @@
+# ============================================================================
+# azure-deploy-pipeline.yml
+#
+# Pipeline: Deploy Azure-Static-Website to Nginx on GCP VM
+# Source:   Azure Repos (imported from pravinmishraaws/Azure-Static-Website)
+# Pool:     SelfHosted (week13-azdo-agent-vm)
+# Target:   34.47.164.123 via SSH service connection "ubuntu-nginx-ssh"
+# ============================================================================
+
+trigger:
+  branches:
+    include:
+      - main
+
+variables:
+  DEPLOY_PATH: /var/www/html
+
+pool:
+  name: SelfHosted
+
+steps:
+  - checkout: self
+    displayName: "Checkout source from Azure Repos"
+
+  - task: CopyFilesOverSSH@0
+    displayName: "Copy static files to Nginx web root"
+    inputs:
+      sshEndpoint: ubuntu-nginx-ssh
+      sourceFolder: "$(Build.SourcesDirectory)"
+      contents: |
+        **/*
+        !.git/**
+      targetFolder: "$(DEPLOY_PATH)"
+      overwrite: true
+      failOnEmptySource: true
+      readyTimeout: "20000"
+
+  - task: SSH@0
+    displayName: "Verify deployment on target VM"
+    inputs:
+      sshEndpoint: ubuntu-nginx-ssh
+      runOptions: inline
+      inline: |
+        echo "=== Files in $(DEPLOY_PATH) ==="
+        ls -la $(DEPLOY_PATH)
+        echo "=== Nginx status ==="
+        sudo systemctl is-active nginx
+        echo "=== HTTP check ==="
+        curl -s -o /dev/null -w "%{http_code}" http://localhost
+      readyTimeout: "20000"

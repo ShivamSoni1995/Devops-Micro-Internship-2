@@ -6,7 +6,7 @@ data "google_compute_image" "ubuntu_2204" {
 locals {
   ssh_public_key = trimspace(file(var.ssh_public_key_path))
   ssh_key_entry  = "${var.ssh_username}:${local.ssh_public_key}"
-  instance_tags  = ["week13-azdo-agent", "ssh-access", "https-access"]
+  instance_tags  = ["week13-azdo-agent", "ssh-access", "https-access", "http-access"]
 }
 
 resource "google_compute_network" "main" {
@@ -45,6 +45,19 @@ resource "google_compute_firewall" "allow_https" {
 
   source_ranges = ["0.0.0.0/0"]
   target_tags   = ["https-access"]
+}
+
+resource "google_compute_firewall" "allow_http" {
+  name    = var.firewall_http_name
+  network = google_compute_network.main.name
+
+  allow {
+    protocol = "tcp"
+    ports    = ["80"]
+  }
+
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["http-access"]
 }
 
 resource "google_compute_instance" "main" {

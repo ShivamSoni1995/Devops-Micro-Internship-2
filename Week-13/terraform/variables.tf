@@ -51,6 +51,13 @@ variable "firewall_https_name" {
   default     = "week13-allow-https"
 }
 
+variable "firewall_http_name" {
+  description = "Firewall rule name for HTTP (Nginx on port 80)."
+  type        = string
+  default     = "week13-allow-http"
+}
+
+
 variable "vm_name" {
   description = "Compute Engine VM name."
   type        = string

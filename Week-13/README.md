@@ -18,7 +18,7 @@ This assignment allows either AWS or Azure for the VM, but this implementation u
 - Azure DevOps Personal Access Token with:
   - Agent Pools: Read & manage
   - Build: Read & execute
-- An agent pool created in Azure DevOps, for example `SelfHostedPool`
+- An agent pool created in Azure DevOps, for example `SelfHosted`
 
 ## Files In This Folder
 
@@ -60,7 +60,7 @@ In Azure DevOps:
 
 1. Open Organization settings.
 2. Open Agent pools.
-3. Create a pool named `SelfHostedPool` or another name of your choice.
+3. Create a pool named `SelfHosted` or another name of your choice.
 
 If you change the pool name, update it in:
 - `scripts/agent_env.example.sh`
@@ -111,7 +111,7 @@ Inside the VM, set the Azure DevOps environment variables and run the installer:
 
 ```bash
 export AZDO_URL="https://dev.azure.com/your-organization"
-export AZDO_POOL="SelfHostedPool"
+export AZDO_POOL="SelfHosted"
 read -s AZDO_PAT
 export AZDO_PAT
 ~/install_agent.sh
@@ -137,7 +137,7 @@ systemctl --no-pager status "$(systemctl list-units --type=service --all | awk '
 ```
 
 In Azure DevOps:
-- open Organization settings > Agent pools > `SelfHostedPool`
+- open Organization settings > Agent pools > `SelfHosted`
 - confirm the agent is listed as `Online`
 
 ## Step 6: Run The Test Pipeline
@@ -151,7 +151,7 @@ The pipeline is configured to use:
 
 ```yaml
 pool:
-  name: SelfHostedPool
+  name: SelfHosted
 ```
 
 Update the pool name if you used a different one.

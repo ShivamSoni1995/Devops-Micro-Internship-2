@@ -2,7 +2,141 @@
 
 ## Overview
 
-This assignment sets up one Ubuntu 22.04 VM on GCP, registers it as a self-hosted Azure DevOps agent by using a Personal Access Token, and validates the setup through a pipeline that runs on the self-hosted pool.
+This assignment covers two parts:
+
+1. **Part A** — Provision a GCP Ubuntu 22.04 VM, register it as a self-hosted Azure DevOps agent, and run a verification pipeline.
+2. **Part B** — Configure Nginx on the same VM, create an SSH Service Connection in Azure DevOps, import the Azure-Static-Website repo into Azure Repos, and deploy the site via a YAML pipeline.
+
+---
+
+## Part A: Self-Hosted Agent
+
+### What Was Prepared
+
+- Terraform provisions one Ubuntu 22.04 Compute Engine VM (`week13-azdo-agent-vm`) in GCP project `gke-project-491822`.
+- Firewall rules open ports 22, 443, and 80.
+- `scripts/install_agent.sh` registers the agent unattended using a PAT.
+- `azure-pipelines.yml` verifies the agent by running `uname -a`, `whoami`, and `df -h`.
+
+### Agent Registration Commands
+
+```bash
+# On the VM
+export AZDO_URL="https://dev.azure.com/DMI-2/"
+export AZDO_POOL="SelfHosted"
+export AZDO_PAT="$(cat ~/AZDO_PAT)"
+~/install_agent.sh
+```
+
+### Verification
+
+```bash
+# On the VM
+sudo systemctl is-active vsts.agent.DMI-2.SelfHosted.week13-azdo-agent-vm.service
+```
+
+---
+
+## Part B: Static Website Deployment via SSH
+
+### Infrastructure Commands
+
+```bash
+cd ~/Devops-Micro-Internship-2/Week-13
+# Terraform (creates VM, VPC, firewall rules including port 80)
+terraform -chdir=terraform init
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
+
+# Ansible (installs Nginx, sets permissions, enables password SSH)
+ANSIBLE_HOST_KEY_CHECKING=False ansible-playbook ansible/site.yml \
+  -i ansible/inventory.ini \
+  --private-key ../Week-12/.ssh/id_ed25519
+```
+
+### Step 1: Import Repository into Azure Repos
+
+In Azure DevOps:
+1. Go to **Repos** → **Import repository**
+2. Source type: **Git**, URL: `https://github.com/pravinmishraaws/Azure-Static-Website`
+3. Confirm `index.html` is visible under the imported repo
+
+### Step 2: Create SSH Service Connection
+
+In Azure DevOps → **Project Settings** → **Service Connections** → **New** → **SSH**:
+
+| Field      | Value                    |
+|------------|--------------------------|
+| Name       | `ubuntu-nginx-ssh`       |
+| Host       | `34.47.164.123`          |
+| Port       | `22`                     |
+| Username   | `deployer`               |
+| Password   | `DevOps@Week13!`         |
+
+Click **Verify and save**.
+
+### Step 3: Create Pipeline from YAML
+
+In Azure DevOps → **Pipelines** → **New Pipeline** → **Azure Repos Git** → select the imported repo → **Existing Azure Pipelines YAML file** → paste contents of `azure-deploy-pipeline.yml`.
+
+The pipeline:
+- Triggers on commits to `main`
+- Runs on pool `SelfHosted` (week13-azdo-agent-vm)
+- Copies all repo files to `/var/www/html` via the SSH service connection
+- Verifies deployment with `ls /var/www/html`
+
+### Step 4: Verify Deployment
+
+Access `http://34.47.164.123` in a browser to confirm the static website is served by Nginx.
+
+---
+
+## Suggested Repo Tree
+
+```text
+Week-13/
+|-- azure-pipelines.yml          # Part A: self-hosted agent verification
+|-- azure-deploy-pipeline.yml    # Part B: static site deployment
+|-- ansible/
+|   |-- inventory.ini
+|   `-- site.yml
+|-- scripts/
+|   |-- agent_env.example.sh
+|   `-- install_agent.sh
+|-- terraform/
+|   |-- main.tf
+|   |-- outputs.tf
+|   |-- terraform.tfvars.example
+|   |-- variables.tf
+|   `-- versions.tf
+|-- README.md
+`-- SUBMISSION.md
+```
+
+## What I Did
+
+**Part A:**
+I provisioned an Ubuntu 22.04 VM on GCP with Terraform, opened ports 22, 443, and 80, registered the Azure Pipelines agent using a PAT, installed it as a systemd service, and ran a test pipeline confirming the self-hosted agent executed shell commands.
+
+**Part B:**
+I enabled password-based SSH on the VM, created a `deployer` user, installed Nginx, and set `/var/www/html` permissions. I imported the Azure-Static-Website repo into Azure Repos, created an SSH Service Connection named `ubuntu-nginx-ssh`, and authored `azure-deploy-pipeline.yml` to copy static files to the VM and verify deployment. The website is accessible at `http://34.47.164.123`.
+
+## What I Learned
+
+- Self-hosted agents provide full control over the pipeline environment, installed tools, and network access.
+- SSH Service Connections in Azure DevOps allow pipelines to securely push files to remote servers without embedding credentials in YAML.
+- The `CopyFilesOverSSH@0` task uses SFTP under the hood and respects the service connection credentials.
+- Ansible is ideal for idempotent VM configuration — running the playbook multiple times produces the same result.
+
+## Issues Faced
+
+- **Pool name mismatch**: The YAML on GitHub still had `SelfHostedPool` while the registered pool was `SelfHosted`. Fixed by committing the corrected pool name and pushing to GitHub.
+- **Firewall missing port 80**: The original Terraform only opened 22 and 443. Added `week13-allow-http` firewall rule via `gcloud` and updated `main.tf` to include it.
+
+## When To Use A Self-Hosted Agent
+
+Use a self-hosted agent when pipelines need custom software, private network access, specific OS configurations, or persistent disk cache. Use Microsoft-hosted agents for simpler, stateless builds where managed infrastructure is preferred.
+
 
 ## Task 1: Complete The Setup
 
@@ -36,7 +170,7 @@ scp scripts/install_agent.sh devops@<PUBLIC_IP>:~/install_agent.sh
 ssh devops@<PUBLIC_IP>
 chmod +x ~/install_agent.sh
 export AZDO_URL="https://dev.azure.com/your-organization"
-export AZDO_POOL="SelfHostedPool"
+export AZDO_POOL="SelfHosted"
 read -s AZDO_PAT
 export AZDO_PAT
 ~/install_agent.sh
