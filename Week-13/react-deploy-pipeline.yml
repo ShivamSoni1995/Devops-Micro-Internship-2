@@ -1,0 +1,165 @@
+# ============================================================================
+# react-deploy-pipeline.yml
+#
+# Multi-stage CI/CD pipeline for the my-react-app project
+# Source:   Azure Repos (imported from pravinmishraaws/my-react-app)
+# Pool:     SelfHosted (week13-azdo-agent-vm — Node 18 pre-installed)
+# Target:   34.47.164.123 via SSH service connection "ubuntu-nginx-ssh"
+#
+# Stages
+#   1. Build   — npm install + npm run build
+#   2. Test    — npm test (unit tests, no watch)
+#   3. Publish — gate stage after Build + Test both pass; confirms artifact
+#   4. Deploy  — copy build/ to /var/www/html via SSH, restart Nginx
+# ============================================================================
+
+trigger:
+  branches:
+    include:
+      - main
+
+variables:
+  NODE_VERSION: "18.x"
+  DEPLOY_PATH: /var/www/html
+  ARTIFACT_NAME: react_build
+
+# ---------------------------------------------------------------------------
+# Stage 1: Build
+# ---------------------------------------------------------------------------
+stages:
+  - stage: Build
+    displayName: "Stage 1 — Build React App"
+    jobs:
+      - job: build
+        displayName: "Install dependencies and build"
+        pool:
+          name: SelfHosted
+        steps:
+          - checkout: self
+            displayName: "Checkout source"
+
+          - task: NodeTool@0
+            displayName: "Use Node.js $(NODE_VERSION)"
+            inputs:
+              versionSpec: "$(NODE_VERSION)"
+
+          - script: npm install
+            displayName: "npm install"
+            workingDirectory: "$(Build.SourcesDirectory)"
+
+          - script: npm run build
+            displayName: "npm run build"
+            workingDirectory: "$(Build.SourcesDirectory)"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publish build/ as artifact"
+            inputs:
+              targetPath: "$(Build.SourcesDirectory)/build"
+              artifact: "$(ARTIFACT_NAME)"
+              publishLocation: pipeline
+
+  # -------------------------------------------------------------------------
+  # Stage 2: Test
+  # -------------------------------------------------------------------------
+  - stage: Test
+    displayName: "Stage 2 — Run Unit Tests"
+    dependsOn: Build
+    jobs:
+      - job: test
+        displayName: "npm test"
+        pool:
+          name: SelfHosted
+        steps:
+          - checkout: self
+            displayName: "Checkout source"
+
+          - task: NodeTool@0
+            displayName: "Use Node.js $(NODE_VERSION)"
+            inputs:
+              versionSpec: "$(NODE_VERSION)"
+
+          - script: npm install
+            displayName: "npm install"
+            workingDirectory: "$(Build.SourcesDirectory)"
+
+          - script: npm test -- --watchAll=false --ci
+            displayName: "Run unit tests"
+            workingDirectory: "$(Build.SourcesDirectory)"
+            env:
+              CI: "true"
+
+  # -------------------------------------------------------------------------
+  # Stage 3: Publish
+  # Gate — both Build and Test must succeed before deployment proceeds
+  # -------------------------------------------------------------------------
+  - stage: Publish
+    displayName: "Stage 3 — Confirm Artifact"
+    dependsOn:
+      - Build
+      - Test
+    jobs:
+      - job: confirm
+        displayName: "Verify artifact is ready"
+        pool:
+          name: SelfHosted
+        steps:
+          - download: current
+            artifact: "$(ARTIFACT_NAME)"
+            displayName: "Download $(ARTIFACT_NAME) artifact"
+
+          - script: |
+              echo "=== Artifact contents ==="
+              ls -la "$(Pipeline.Workspace)/$(ARTIFACT_NAME)"
+            displayName: "List artifact files"
+
+  # -------------------------------------------------------------------------
+  # Stage 4: Deploy
+  # -------------------------------------------------------------------------
+  - stage: Deploy
+    displayName: "Stage 4 — Deploy to Nginx"
+    dependsOn: Publish
+    jobs:
+      - job: deploy
+        displayName: "Copy to VM and restart Nginx"
+        pool:
+          name: SelfHosted
+        steps:
+          - download: current
+            artifact: "$(ARTIFACT_NAME)"
+            displayName: "Download build artifact"
+
+          - task: SSH@0
+            displayName: "Clear old web root content"
+            inputs:
+              sshEndpoint: ubuntu-nginx-ssh
+              runOptions: inline
+              inline: |
+                sudo rm -rf $(DEPLOY_PATH)/*
+                echo "Cleared $(DEPLOY_PATH)"
+              readyTimeout: "20000"
+
+          - task: CopyFilesOverSSH@0
+            displayName: "Copy React build to Nginx web root"
+            inputs:
+              sshEndpoint: ubuntu-nginx-ssh
+              sourceFolder: "$(Pipeline.Workspace)/$(ARTIFACT_NAME)"
+              contents: "**/*"
+              targetFolder: "$(DEPLOY_PATH)"
+              overwrite: true
+              failOnEmptySource: true
+              readyTimeout: "20000"
+
+          - task: SSH@0
+            displayName: "Restart Nginx and verify deployment"
+            inputs:
+              sshEndpoint: ubuntu-nginx-ssh
+              runOptions: inline
+              inline: |
+                sudo systemctl restart nginx
+                echo "=== Files in $(DEPLOY_PATH) ==="
+                ls -la $(DEPLOY_PATH)
+                echo "=== Nginx status ==="
+                sudo systemctl is-active nginx
+                echo "=== HTTP check ==="
+                curl -s -o /dev/null -w "HTTP %{http_code}" http://localhost
+              readyTimeout: "20000"
